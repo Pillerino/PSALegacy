@@ -27,7 +27,7 @@ class ConnectionSession(
 ) {
     private companion object {
         const val MAX_FRAME_LENGTH = 0x7FFF
-        const val PRE_AUTH_GRACE_MS = 30_000L
+        const val PRE_AUTH_GRACE_MS = 120_000L
     }
 
     @Volatile
@@ -167,6 +167,8 @@ class ConnectionSession(
         while (offset < n) {
             val read = input.read(buffer, offset, n - offset)
             if (read < 0) return null
+            if (read > 0) logger(LogTag.RX, "raw ($read B): " +
+                buffer.copyOfRange(offset, offset + read).toHexString())
             offset += read
         }
         return buffer
