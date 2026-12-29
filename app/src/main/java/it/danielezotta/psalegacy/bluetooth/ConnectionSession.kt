@@ -45,6 +45,8 @@ class ConnectionSession(
             val input = socket.inputStream
             val output = DataOutputStream(socket.outputStream)
             this.output = output
+            probe(input, output)
+            return
             val frameCodec = FrameCodec(machine.encryption)
             // The car sends its AuthRequest right after connecting. Devices that
             // never speak the protocol (earphones, random connections) would
@@ -110,6 +112,24 @@ class ConnectionSession(
             } catch (_: IOException) {
             }
             machine.connClosed()
+        }
+    }
+
+    // CEA probe: the phone speaks first. Frame = A5, length (BE), JSON, XOR of JSON.
+    private fun probe(input: InputStream, out: DataOutputStream) {
+        val mac = socket.remoteDevice.address.replace(":", "")
+        val now = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS)
+        val json = """{"id":"${java.util.UUID.randomUUID()}","ver":"1.0","srcid":"cea://com.psa.mym.mypeugeot@020000000000:0","dstid":"cea://PEUGEOT@$mac:0","sessionKey":"00000000-0000-0000-0000-000000000000","timestamp":"$now","payload":{"type":"GET","query":[{"CEA.Protocol.SupportedVersions":""}]}}"""
+        val body = json.toByteArray()
+        val xor = body.fold(0) { acc, b -> acc xor b.toInt() }
+        out.write(byteArrayOf(0xA5.toByte(), (body.size shr 8).toByte(), body.size.toByte()) + body + xor.toByte())
+        out.flush()
+        logger(LogTag.TX, "probe: $json")
+        val buffer = ByteArray(4096)
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            logger(LogTag.RX, "raw ($read B): " + String(buffer, 0, read, Charsets.ISO_8859_1))
         }
     }
 
