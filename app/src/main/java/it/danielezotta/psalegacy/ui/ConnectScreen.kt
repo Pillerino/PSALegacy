@@ -64,9 +64,9 @@ import it.danielezotta.psalegacy.ui.components.Radius
 import it.danielezotta.psalegacy.ui.theme.PsaTheme
 import it.danielezotta.psalegacy.ui.theme.PsaType
 
-private const val VIN_HINT = "17 characters · e.g. VF3HZBHZ2JS123456"
-private const val VIN_EMPTY_ERROR = "Enter the 17-character VIN (windscreen or registration document)"
-private const val VIN_FORMAT_ERROR = "The VIN must be 17 alphanumeric characters, without I, O or Q"
+private const val VIN_HINT = "17 caratteri · es. VF3HZBHZ2JS123456"
+private const val VIN_EMPTY_ERROR = "Inserisci il VIN di 17 caratteri (parabrezza o libretto)"
+private const val VIN_FORMAT_ERROR = "Il VIN deve contenere 17 caratteri alfanumerici, senza I, O o Q"
 
 @Composable
 fun ConnectScreen(viewModel: MainViewModel) {
@@ -87,7 +87,7 @@ fun ConnectScreen(viewModel: MainViewModel) {
 
     ScreenColumn {
         PsaCard {
-            Eyebrow("Vehicle VIN")
+            Eyebrow("VIN veicolo")
             Caption(
                 vinError ?: VIN_HINT,
                 color = if (vinError != null) PsaTheme.colors.dangerInk else PsaTheme.colors.text2,
@@ -112,29 +112,29 @@ fun ConnectScreen(viewModel: MainViewModel) {
         ListCard {
             ListRow(icon = PsaIcons.Bluetooth) {
                 Column(Modifier.weight(1f)) {
-                    Text("Peugeot brand UUID", style = PsaType.body)
-                    Caption("Also listen on the brand UUID ${ProtocolConstants.PEUGEOT_BRAND_UUID.toString().take(8)}-…")
+                    Text("UUID marchio Peugeot", style = PsaType.body)
+                    Caption("Ascolta anche sull'UUID di marchio ${ProtocolConstants.PEUGEOT_BRAND_UUID.toString().take(8)}-…")
                 }
                 PsaSwitch(useBrand, {
                     viewModel.setUseBrandUuid(it)
-                    viewModel.showToast(if (it) "Brand UUID enabled" else "Brand UUID disabled")
-                }, "Peugeot brand UUID")
+                    viewModel.showToast(if (it) "UUID marchio attivato" else "UUID marchio disattivato")
+                }, "UUID marchio Peugeot")
             }
             ListDivider()
             ListRow(icon = PsaIcons.Bluetooth) {
                 Column(Modifier.weight(1f)) {
-                    Text("SPP UUID", style = PsaType.body)
-                    Caption("Serial fallback ${ProtocolConstants.SPP_UUID.toString().take(8)}-…")
+                    Text("UUID SPP", style = PsaType.body)
+                    Caption("Fallback seriale ${ProtocolConstants.SPP_UUID.toString().take(8)}-…")
                 }
                 PsaSwitch(useSpp, {
                     viewModel.setUseSppUuid(it)
-                    viewModel.showToast(if (it) "SPP enabled" else "SPP disabled")
-                }, "SPP UUID")
+                    viewModel.showToast(if (it) "SPP attivato" else "SPP disattivato")
+                }, "UUID SPP")
             }
         }
 
         PsaButton(
-            text = if (isListening) "Stop listening" else "Start listening",
+            text = if (isListening) "Ferma ascolto" else "Avvia ascolto",
             icon = if (isListening) PsaIcons.Stop else PsaIcons.Play,
             variant = ButtonVariant.Primary,
             modifier = Modifier.fillMaxWidth(),
@@ -148,16 +148,16 @@ fun ConnectScreen(viewModel: MainViewModel) {
                     }
                 }
                 viewModel.toggleListening()
-                if (isListening) viewModel.showToast("Listening stopped")
+                if (isListening) viewModel.showToast("Ascolto fermato")
             }
         )
 
         PsaCard {
-            Eyebrow("How it works")
+            Eyebrow("Come funziona")
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Step(1, "Pair the phone with the car in the system Bluetooth settings.")
-                Step(2, "Enter the 17-character VIN and start listening.")
-                Step(3, "On the head unit, open MyPeugeot / Connected Apps to connect.")
+                Step(1, "Associa il telefono all'auto nelle impostazioni Bluetooth di sistema.")
+                Step(2, "Inserisci il VIN di 17 caratteri e avvia l'ascolto.")
+                Step(3, "Sull'infotainment, apri MyPeugeot / App connesse per collegarti.")
             }
         }
 
@@ -165,7 +165,7 @@ fun ConnectScreen(viewModel: MainViewModel) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(PsaIcons.Info, null, tint = PsaTheme.colors.text2, modifier = Modifier.size(18.dp))
                 Caption(
-                    "SMARTAPPS V1 (Altran) · UUID ${ProtocolConstants.SMARTAPP_UUID} · no network, no cloud.",
+                    "SMARTAPPS V1 (Altran) · UUID ${ProtocolConstants.SMARTAPP_UUID} · nessuna rete, nessun cloud.",
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -212,8 +212,8 @@ private fun VinInput(
                 wasFocused = it.isFocused
             }
             .semantics {
-                contentDescription = "Vehicle VIN"
-                if (isError) error("Invalid VIN")
+                contentDescription = "VIN veicolo"
+                if (isError) error("VIN non valido")
             },
         decorationBox = { inner ->
             Box(
@@ -234,10 +234,10 @@ private fun VinInput(
 private fun StatusCard(state: AppState.ConnState) {
     val c = PsaTheme.colors
     val (dotColor: Color, label: String, message: String) = when (state) {
-        is AppState.ConnState.Idle -> Triple(c.text2, "Idle", "Enter the VIN and start listening")
-        is AppState.ConnState.Listening -> Triple(c.listening, "Listening", "Waiting for the head unit to connect")
-        is AppState.ConnState.Connected -> Triple(c.ok, "Connected", "SMARTAPPS V1 session active")
-        is AppState.ConnState.Error -> Triple(c.danger, "Error", state.message.ifBlank { "Connection error" })
+        is AppState.ConnState.Idle -> Triple(c.text2, "Inattivo", "Inserisci il VIN e avvia l'ascolto")
+        is AppState.ConnState.Listening -> Triple(c.listening, "In ascolto", "In attesa della connessione dall'infotainment")
+        is AppState.ConnState.Connected -> Triple(c.ok, "Collegato", "Sessione SMARTAPPS V1 attiva")
+        is AppState.ConnState.Error -> Triple(c.danger, "Errore", state.message.ifBlank { "Errore di connessione" })
     }
     val pulse by if (state is AppState.ConnState.Listening) {
         rememberInfiniteTransition(label = "statusPulse").animateFloat(
