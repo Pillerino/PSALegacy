@@ -60,13 +60,13 @@ class ConnectorService : Service() {
     private val events = object : SessionEvents {
         override fun onConnected() {
             AppState.connState.value = AppState.ConnState.Connected
-            AppState.appendLog(AppState.LogTag.STATE, "Car connected")
+            AppState.appendLog(AppState.LogTag.STATE, "Auto collegata")
         }
 
         override fun onAuthenticated(btelType: Short, serviceStatus: Short) {
             AppState.appendLog(
                 AppState.LogTag.STATE,
-                "Authenticated (btelType=$btelType serviceStatus=$serviceStatus)"
+                "Autenticato (btelType=$btelType serviceStatus=$serviceStatus)"
             )
             rememberCar(activeAddress)
             val session = activeSession
@@ -74,7 +74,7 @@ class ConnectorService : Service() {
                 Thread {
                     AppState.appendLog(
                         AppState.LogTag.INFO,
-                        "Sending activation in ${ProtocolConstants.PENDING_ACTIVATION_DELAY_MS} ms"
+                        "Invio attivazione tra ${ProtocolConstants.PENDING_ACTIVATION_DELAY_MS} ms"
                     )
                     Thread.sleep(ProtocolConstants.PENDING_ACTIVATION_DELAY_MS)
                     session.sendActivation()
@@ -85,13 +85,13 @@ class ConnectorService : Service() {
         override fun onActivationAck(tripCount: Int, serviceActive: Boolean) {
             AppState.appendLog(
                 AppState.LogTag.STATE,
-                "Activation ack: serviceActive=$serviceActive tripCount=$tripCount"
+                "Risposta attivazione: serviceActive=$serviceActive tripCount=$tripCount"
             )
             if (tripCount == 0) {
                 AppState.appendLog(
                     AppState.LogTag.INFO,
-                    "Car has no stored trips. Fuel/odometer data arrives inside trip " +
-                        "messages: keep the app listening, data is pushed after a completed journey"
+                    "L'auto non ha viaggi salvati. I dati di carburante/contachilometri arrivano nei " +
+                        "messaggi di viaggio: lascia l'app in ascolto, i dati vengono inviati a fine tragitto"
                 )
             }
         }
@@ -101,7 +101,7 @@ class ConnectorService : Service() {
             AppState.trips.value = TripStore.loadTrips(trip.vin)
             AppState.appendLog(
                 AppState.LogTag.INFO,
-                "Trip ${trip.tripNumber}: ${trip.distanceKm} km, ${trip.fuelConsumptionL} L"
+                "Viaggio ${trip.tripNumber}: ${trip.distanceKm} km, ${trip.fuelConsumptionL} L"
             )
         }
 
@@ -111,20 +111,20 @@ class ConnectorService : Service() {
 
         override fun onDisconnected() {
             AppState.connState.value = AppState.ConnState.Listening
-            AppState.appendLog(AppState.LogTag.STATE, "Car disconnected; listening again")
+            AppState.appendLog(AppState.LogTag.STATE, "Auto scollegata; nuovo ascolto")
         }
 
         override fun onTripsSynced(received: Int, expected: Int) {
             if (received >= expected) {
                 AppState.appendLog(
                     AppState.LogTag.STATE,
-                    "All $expected stored trips received"
+                    "Ricevuti tutti i $expected viaggi salvati"
                 )
             } else {
                 AppState.appendLog(
                     AppState.LogTag.STATE,
-                    "Received $received/$expected stored trips; the rest will be pushed " +
-                        "on the next connection"
+                    "Ricevuti $received/$expected viaggi salvati; i restanti verranno inviati " +
+                        "alla prossima connessione"
                 )
             }
         }
@@ -148,7 +148,7 @@ class ConnectorService : Service() {
                 return START_NOT_STICKY
             }
             else -> {
-                startForeground(NOTIFICATION_ID, buildNotification("Listening..."))
+                startForeground(NOTIFICATION_ID, buildNotification("In ascolto..."))
                 // Auto-start may fire while already listening; restarting would drop the car.
                 if (btServer?.isRunning != true) startListening()
                 return START_STICKY
@@ -159,25 +159,25 @@ class ConnectorService : Service() {
     private fun startListening() {
         val adapter = BluetoothAdapter.getDefaultAdapter()
         if (adapter == null) {
-            AppState.appendLog(AppState.LogTag.ERR, "No Bluetooth adapter on this device")
-            AppState.connState.value = AppState.ConnState.Error("No Bluetooth adapter")
+            AppState.appendLog(AppState.LogTag.ERR, "Nessun adattatore Bluetooth su questo dispositivo")
+            AppState.connState.value = AppState.ConnState.Error("Nessun adattatore Bluetooth")
             return
         }
         if (!adapter.isEnabled) {
-            AppState.appendLog(AppState.LogTag.ERR, "Bluetooth is off")
-            AppState.connState.value = AppState.ConnState.Error("Bluetooth is off")
+            AppState.appendLog(AppState.LogTag.ERR, "Bluetooth spento")
+            AppState.connState.value = AppState.ConnState.Error("Bluetooth spento")
             return
         }
         val vin = AppState.vin.value
         if (vin.length != ProtocolConstants.VIN_SIZE) {
-            AppState.appendLog(AppState.LogTag.ERR, "VIN must be 17 chars, got ${vin.length}")
-            AppState.connState.value = AppState.ConnState.Error("VIN must be 17 chars")
+            AppState.appendLog(AppState.LogTag.ERR, "Il VIN deve avere 17 caratteri, ricevuti ${vin.length}")
+            AppState.connState.value = AppState.ConnState.Error("Il VIN deve avere 17 caratteri")
             return
         }
         activeVin = vin
         AppState.connState.value = AppState.ConnState.Listening
         AppState.trips.value = TripStore.loadTrips(vin)
-        AppState.appendLog(AppState.LogTag.INFO, "Service started, VIN=$vin")
+        AppState.appendLog(AppState.LogTag.INFO, "Servizio avviato, VIN=$vin")
 
         val uuids = buildList {
             add(ProtocolConstants.SMARTAPP_UUID)
@@ -195,11 +195,11 @@ class ConnectorService : Service() {
         val remote = try {
             val name = socket.remoteDevice?.name
             val address = socket.remoteDevice?.address
-            listOfNotNull(name, address).joinToString(" / ").ifEmpty { "unknown device" }
+            listOfNotNull(name, address).joinToString(" / ").ifEmpty { "dispositivo sconosciuto" }
         } catch (e: SecurityException) {
-            "unknown device (no permission: ${e.message})"
+            "dispositivo sconosciuto (nessun permesso: ${e.message})"
         }
-        AppState.appendLog(AppState.LogTag.INFO, "Accepted connection from $remote")
+        AppState.appendLog(AppState.LogTag.INFO, "Connessione accettata da $remote")
         activeAddress = try { socket.remoteDevice?.address } catch (_: SecurityException) { null }
         val machine = SessionMachine(activeVin, events)
         machine.start()
@@ -212,11 +212,11 @@ class ConnectorService : Service() {
         if (address == null || address == AppState.carAddress.value) return
         AppState.carAddress.value = address
         SettingsStore.saveCarAddress(applicationContext, address)
-        AppState.appendLog(AppState.LogTag.INFO, "Remembered car $address for auto-start")
+        AppState.appendLog(AppState.LogTag.INFO, "Auto $address salvata per l'avvio automatico")
     }
 
     private fun stopEverything() {
-        AppState.appendLog(AppState.LogTag.INFO, "Service stopped")
+        AppState.appendLog(AppState.LogTag.INFO, "Servizio fermato")
         activeSession?.close()
         activeSession = null
         btServer?.stop()
@@ -233,7 +233,7 @@ class ConnectorService : Service() {
 
     private fun createChannel() {
         val channel = NotificationChannel(
-            CHANNEL_ID, "Car connection", NotificationManager.IMPORTANCE_LOW
+            CHANNEL_ID, "Connessione auto", NotificationManager.IMPORTANCE_LOW
         )
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
@@ -254,7 +254,7 @@ class ConnectorService : Service() {
             .setContentText(text)
             .setSmallIcon(R.drawable.ic_stat_car)
             .setContentIntent(contentIntent)
-            .addAction(0, "Stop", stopIntent)
+            .addAction(0, "Ferma", stopIntent)
             .setOngoing(true)
             .build()
     }
