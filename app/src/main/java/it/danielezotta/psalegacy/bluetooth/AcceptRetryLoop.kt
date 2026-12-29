@@ -29,7 +29,7 @@ class AcceptRetryLoop<L, S>(
             val listener = try {
                 open()
             } catch (e: Exception) {
-                onError("listen failed: ${e.message}")
+                onError("ascolto fallito: ${e.message}")
                 null
             }
             if (listener == null) {
@@ -42,14 +42,14 @@ class AcceptRetryLoop<L, S>(
                     val socket = try {
                         accept(listener)
                     } catch (e: Exception) {
-                        onError("accept failed: ${e.message}")
+                        onError("accettazione fallita: ${e.message}")
                         null
                     }
                     if (socket == null) break
                     try {
                         onAccepted(socket)
                     } catch (e: Exception) {
-                        onError("connection handling failed: ${e.message}")
+                        onError("gestione connessione fallita: ${e.message}")
                     }
                 }
             } finally {
