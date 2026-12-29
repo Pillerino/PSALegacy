@@ -38,14 +38,14 @@ class SessionMachine(
         return when (msg.messageId) {
             ProtocolConstants.MSG_ERROR_RESPONSE -> {
                 val value = (msg.payload as Payload.ErrorResponsePayload).value
-                events.onError("Car sent error code $value")
+                events.onError("L'auto ha inviato il codice di errore $value")
                 null
             }
             ProtocolConstants.MSG_AUTH_REQUEST -> handleAuthRequest(msg)
             ProtocolConstants.MSG_ACTIVATION_ACK -> handleActivationAck(msg)
             ProtocolConstants.MSG_TRIP_DATA -> handleTrip(msg)
             else -> {
-                events.onError("Unexpected message id ${msg.messageId}")
+                events.onError("ID messaggio imprevisto ${msg.messageId}")
                 null
             }
         }
@@ -119,7 +119,7 @@ class SessionMachine(
         } catch (e: Exception) {
             receivedTrips++
             if (expectedTrips > 0 && receivedTrips == expectedTrips) reportPendingTrips()
-            events.onError("Trip decode failed: ${e.message}")
+            events.onError("Decodifica viaggio fallita: ${e.message}")
             ClearMessage(
                 ProtocolConstants.MSG_TRIP_DATA_ACK,
                 msg.sequence,
