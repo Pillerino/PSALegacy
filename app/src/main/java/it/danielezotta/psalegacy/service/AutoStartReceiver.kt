@@ -43,7 +43,7 @@ class AutoStartReceiver : BroadcastReceiver() {
             BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
                 val address = intent.device()?.address ?: return
                 if (mode == AutoStart.CAR_CONNECTED && address == AppState.carAddress.value) {
-                    AppState.appendLog(AppState.LogTag.INFO, "Auto-stop: car $address disconnected")
+                    AppState.appendLog(AppState.LogTag.INFO, "Auto-stop: auto $address scollegata")
                     context.stopService(Intent(context, ConnectorService::class.java))
                 }
             }
@@ -58,11 +58,11 @@ class AutoStartReceiver : BroadcastReceiver() {
     private fun start(context: Context, reason: String) {
         try {
             ConnectorService.start(context)
-            AppState.appendLog(AppState.LogTag.INFO, "Auto-start ($reason)")
+            AppState.appendLog(AppState.LogTag.INFO, "Avvio automatico ($reason)")
         } catch (e: Exception) {
             // ForegroundServiceStartNotAllowedException on OEMs that ignore the exemption;
             // excluding the app from battery optimisation lifts the restriction.
-            AppState.appendLog(AppState.LogTag.ERR, "Auto-start ($reason) blocked: ${e.message}")
+            AppState.appendLog(AppState.LogTag.ERR, "Avvio automatico ($reason) bloccato: ${e.message}")
         }
     }
 
