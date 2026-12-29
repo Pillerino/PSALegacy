@@ -38,6 +38,7 @@ class ConnectionSession(
         const val CEA_MAGIC: Byte = 0xA5.toByte()
         const val CEA_SRC_ID = "cea://com.psa.mym.mypeugeot@020000000000:0"
         const val CEA_READ_TIMEOUT_MS = 2500
+        const val CEA_PROBE_TIMEOUT_MS = 8000
     }
 
     @Volatile
@@ -147,16 +148,18 @@ class ConnectionSession(
         )
         writeCeaFrame(out, probeJson, "probe")
 
-        val firstReply = readCeaFrame(input) ?: return false
+        val firstReply = readNextCeaFrameWithGrace(input, CEA_PROBE_TIMEOUT_MS) ?: return false
         hadActivity.set(true)
         val firstObj = parseCeaReply(firstReply) ?: return false
 
         var activeDstId = firstObj.optString("srcid").takeIf { it.isNotBlank() } ?: defaultDstId
         val activeSessionKey = firstObj.optString("sessionKey").takeIf { it.isNotBlank() } ?: zeroSessionKey
 
+        // Solo letture (GET) con chiavi osservate nel traffico di MyPeugeot
         val discoveryBatches = listOf(
-            listOf("CEA.Capabilities", "CEA.Device.Info", "CEA.Session.Info"),
-            listOf("PSA.Vehicle.Status", "PSA.Vehicle.Trips", "PSA.Maintenance")
+            listOf("CEA.VehicleData.Configuration.UIN"),
+            listOf("CEA.Configuration.VIN"),
+            listOf("CEA.SmartApps.TripCount")
         )
 
         for ((index, keys) in discoveryBatches.withIndex()) {
@@ -200,6 +203,7 @@ class ConnectionSession(
             .put("timestamp", now.toString())
             .put("payload", payload)
             .toString()
+            .replace("\\/", "/") // org.json su Android scrive "\/": MyPeugeot no
     }
 
     private fun writeCeaFrame(out: DataOutputStream, json: String, label: String) {
