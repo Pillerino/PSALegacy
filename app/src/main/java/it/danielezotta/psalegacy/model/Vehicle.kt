@@ -4,6 +4,7 @@ package it.danielezotta.psalegacy.model
 enum class VehicleModel(val label: String) {
     P208("208"),
     P2008("2008"),
+    P2008_II("2008 II"),
     P308("308"),
     P3008("3008"),
     P5008("5008"),
@@ -37,6 +38,7 @@ object VinDecoder {
 
     private fun peugeotModel(family: String): VehicleModel? = when {
         family == "CU" -> VehicleModel.P2008
+        family == "US" -> VehicleModel.P2008_II
         family[0] == 'C' -> VehicleModel.P208
         family[0] == 'L' -> VehicleModel.P308
         family[0] == 'M' -> VehicleModel.P3008

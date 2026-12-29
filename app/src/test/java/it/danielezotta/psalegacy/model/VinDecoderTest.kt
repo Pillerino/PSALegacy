@@ -11,6 +11,7 @@ class VinDecoderTest {
     @Test
     fun `peugeot family codes map to models`() {
         assertEquals(VehicleModel.P2008, model("VF3CUHNSSJY113725"))
+        assertEquals(VehicleModel.P2008_II, model("VR3USHNKKLJ000000"))
         assertEquals(VehicleModel.P208, model("VF3CA5GRMJW049855"))
         assertEquals(VehicleModel.P208, model("VF3CCHMRPJW104818"))
         assertEquals(VehicleModel.P308, model("VF3LB9HCGES091248"))

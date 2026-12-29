@@ -47,6 +47,7 @@ private val VehicleModel.image
     get() = when (this) {
         VehicleModel.P208 -> R.drawable.car_208_cutout
         VehicleModel.P2008 -> R.drawable.car_2008_cutout
+        VehicleModel.P2008_II -> R.drawable.car_2008_ii_cutout
         VehicleModel.P308 -> R.drawable.car_308_cutout
         VehicleModel.P3008 -> R.drawable.car_3008_cutout
         VehicleModel.P5008 -> R.drawable.car_5008_cutout
