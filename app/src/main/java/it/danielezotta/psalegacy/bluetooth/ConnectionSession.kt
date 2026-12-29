@@ -9,9 +9,16 @@ import it.danielezotta.psalegacy.protocol.ProtocolConstants
 import it.danielezotta.psalegacy.protocol.ProtocolException
 import it.danielezotta.psalegacy.protocol.SessionMachine
 import it.danielezotta.psalegacy.util.toHexString
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Reads frames from the socket, feeds them to the [SessionMachine], and writes
@@ -28,6 +35,9 @@ class ConnectionSession(
     private companion object {
         const val MAX_FRAME_LENGTH = 0x7FFF
         const val PRE_AUTH_GRACE_MS = 120_000L
+        const val CEA_MAGIC: Byte = 0xA5.toByte()
+        const val CEA_SRC_ID = "cea://com.psa.mym.mypeugeot@020000000000:0"
+        const val CEA_READ_TIMEOUT_MS = 2500
     }
 
     @Volatile
@@ -36,7 +46,7 @@ class ConnectionSession(
     @Volatile
     private var output: DataOutputStream? = null
 
-    private val hadActivity = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val hadActivity = AtomicBoolean(false)
 
     private val writeLock = Any()
 
@@ -45,8 +55,11 @@ class ConnectionSession(
             val input = socket.inputStream
             val output = DataOutputStream(socket.outputStream)
             this.output = output
-            probe(input, output)
-            return
+
+            if (runCeaProbeAndDiscovery(input, output)) {
+                return
+            }
+
             val frameCodec = FrameCodec(machine.encryption)
             // The car sends its AuthRequest right after connecting. Devices that
             // never speak the protocol (earphones, random connections) would
@@ -54,11 +67,15 @@ class ConnectionSession(
             // grace period elapses so the app returns to listening.
             val watchdog = PreAuthWatchdog(PRE_AUTH_GRACE_MS) {
                 if (!closed && !hadActivity.get()) {
-                    logger(LogTag.ERR, "Nessun dato di protocollo valido entro ${PRE_AUTH_GRACE_MS} ms; chiusura connessione")
+                    logger(
+                        LogTag.ERR,
+                        "Nessun dato di protocollo valido entro ${PRE_AUTH_GRACE_MS} ms; chiusura connessione"
+                    )
                     close()
                 }
             }
             watchdog.start()
+
             // Blocking read with no idle timeout, like the original app: the car
             // owns the connection lifecycle and may send data long after connecting
             // (e.g. the finished trip at engine stop).
@@ -74,10 +91,7 @@ class ConnectionSession(
                 hadActivity.set(true)
                 watchdog.cancel()
                 logger(LogTag.RX, "clear (${clearBytes.size} B): ${clearBytes.toHexString()}")
-                // The clear header is [sa][len][ver][msgid][seq]: parse the fields
-                // directly so messages the codec does not know yet (unknown ids from
-                // newer/other head-unit firmwares) still get logged with their
-                // numeric id instead of being dropped silently.
+
                 val headerId: Short
                 val headerSeq: Short
                 if (clearBytes.size >= ProtocolConstants.CLEAR_HEADER_SIZE - 1) {
@@ -115,21 +129,153 @@ class ConnectionSession(
         }
     }
 
-    // CEA probe: the phone speaks first. Frame = A5, length (BE), JSON, XOR of JSON.
-    private fun probe(input: InputStream, out: DataOutputStream) {
+    /**
+     * Esegue il probe CEA 1.1.2 e, se l'infotainment risponde con un JSON valido,
+     * invia query di scoperta successive registrando le risposte in chiaro.
+     * Restituisce true se la sessione CEA è stata gestita (anche in caso di chiusura remota),
+     * false per consentire il fallback sul loop legacy SMARTAPPS V1.
+     */
+    private fun runCeaProbeAndDiscovery(input: InputStream, out: DataOutputStream): Boolean {
         val mac = socket.remoteDevice.address.replace(":", "")
-        val now = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS)
-        val json = """{"id":"${java.util.UUID.randomUUID()}","ver":"1.0","srcid":"cea://com.psa.mym.mypeugeot@020000000000:0","dstid":"cea://PEUGEOT@$mac:0","sessionKey":"00000000-0000-0000-0000-000000000000","timestamp":"$now","payload":{"type":"GET","query":[{"CEA.Protocol.SupportedVersions":""}]}}"""
-        val body = json.toByteArray()
-        val xor = body.fold(0) { acc, b -> acc xor b.toInt() }
-        out.write(byteArrayOf(0xA5.toByte(), (body.size shr 8).toByte(), body.size.toByte()) + body + xor.toByte())
-        out.flush()
-        logger(LogTag.TX, "probe: $json")
-        val buffer = ByteArray(4096)
+        val defaultDstId = "cea://PEUGEOT@$mac:0"
+        val zeroSessionKey = "00000000-0000-0000-0000-000000000000"
+
+        val probeJson = buildCeaGetQuery(
+            dstId = defaultDstId,
+            sessionKey = zeroSessionKey,
+            keys = listOf("CEA.Protocol.SupportedVersions")
+        )
+        writeCeaFrame(out, probeJson, "probe")
+
+        val firstReply = readCeaFrame(input) ?: return false
+        hadActivity.set(true)
+        val firstObj = parseCeaReply(firstReply) ?: return false
+
+        var activeDstId = firstObj.optString("srcid").takeIf { it.isNotBlank() } ?: defaultDstId
+        val activeSessionKey = firstObj.optString("sessionKey").takeIf { it.isNotBlank() } ?: zeroSessionKey
+
+        val discoveryBatches = listOf(
+            listOf("CEA.Capabilities", "CEA.Device.Info", "CEA.Session.Info"),
+            listOf("PSA.Vehicle.Status", "PSA.Vehicle.Trips", "PSA.Maintenance")
+        )
+
+        for ((index, keys) in discoveryBatches.withIndex()) {
+            if (closed) break
+            val reqJson = buildCeaGetQuery(
+                dstId = activeDstId,
+                sessionKey = activeSessionKey,
+                keys = keys
+            )
+            writeCeaFrame(out, reqJson, "CEA discovery #${index + 1}")
+
+            val replyBytes = readNextCeaFrameWithGrace(input, CEA_READ_TIMEOUT_MS) ?: break
+            val replyObj = parseCeaReply(replyBytes)
+            replyObj?.optString("srcid")?.takeIf { it.isNotBlank() }?.let { activeDstId = it }
+        }
+
+        // Mantiene l'ascolto passivo per eventuali notifiche/eventi CEA finché il socket resta aperto
+        while (!closed) {
+            val frame = readCeaFrame(input) ?: break
+            parseCeaReply(frame)
+        }
+        return true
+    }
+
+    private fun buildCeaGetQuery(dstId: String, sessionKey: String, keys: List<String>): String {
+        val now = Instant.now().truncatedTo(ChronoUnit.MILLIS)
+        val queryArray = JSONArray()
+        for (key in keys) {
+            queryArray.put(JSONObject().put(key, ""))
+        }
+        val payload = JSONObject()
+            .put("type", "GET")
+            .put("query", queryArray)
+
+        return JSONObject()
+            .put("id", UUID.randomUUID().toString())
+            .put("ver", "1.0")
+            .put("srcid", CEA_SRC_ID)
+            .put("dstid", dstId)
+            .put("sessionKey", sessionKey)
+            .put("timestamp", now.toString())
+            .put("payload", payload)
+            .toString()
+    }
+
+    private fun writeCeaFrame(out: DataOutputStream, json: String, label: String) {
+        val body = json.toByteArray(Charsets.UTF_8)
+        val xor = body.fold(0) { acc, b -> acc xor (b.toInt() and 0xFF) }.toByte()
+        val packet = ByteArrayOutputStream(3 + body.size + 1).apply {
+            write(CEA_MAGIC.toInt())
+            write((body.size ushr 8) and 0xFF)
+            write(body.size and 0xFF)
+            write(body)
+            write(xor.toInt())
+        }.toByteArray()
+
+        synchronized(writeLock) {
+            out.write(packet)
+            out.flush()
+        }
+        logger(LogTag.TX, "$label: $json")
+    }
+
+    private fun readCeaFrame(input: InputStream): ByteArray? {
+        // Sincronizza sul byte magico 0xA5 tollerando eventuale rumore iniziale
         while (true) {
-            val read = input.read(buffer)
-            if (read < 0) break
-            logger(LogTag.RX, "raw ($read B): " + String(buffer, 0, read, Charsets.ISO_8859_1))
+            val b = input.read()
+            if (b < 0) return null
+            if (b.toByte() == CEA_MAGIC) break
+        }
+        val lenBytes = readFully(input, 2) ?: return null
+        val length = ((lenBytes[0].toInt() and 0xFF) shl 8) or (lenBytes[1].toInt() and 0xFF)
+        if (length <= 0 || length > MAX_FRAME_LENGTH) {
+            logger(LogTag.ERR, "CEA: lunghezza frame non valida ($length)")
+            return null
+        }
+        val bodyAndXor = readFully(input, length + 1) ?: return null
+        val body = bodyAndXor.copyOfRange(0, length)
+        val rxXor = bodyAndXor[length]
+        val calcXor = body.fold(0) { acc, byte -> acc xor (byte.toInt() and 0xFF) }.toByte()
+        if (rxXor != calcXor) {
+            logger(LogTag.ERR, "CEA: XOR non valido (rx=$rxXor calc=$calcXor)")
+        }
+        logger(LogTag.RX, "CEA raw (${body.size} B): ${String(body, Charsets.UTF_8)}")
+        return body
+    }
+
+    private fun readNextCeaFrameWithGrace(input: InputStream, timeoutMs: Int): ByteArray? {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline && !closed) {
+            if (input.available() > 0) {
+                return readCeaFrame(input)
+            }
+            try {
+                Thread.sleep(100)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return null
+            }
+        }
+        logger(LogTag.INFO, "CEA: nessuna risposta entro ${timeoutMs} ms")
+        return null
+    }
+
+    private fun parseCeaReply(body: ByteArray): JSONObject? {
+        val rawText = String(body, Charsets.UTF_8)
+        val start = rawText.indexOf('{')
+        if (start < 0) return null
+        return try {
+            val obj = JSONObject(rawText.substring(start))
+            val payload = obj.optJSONObject("payload")
+            val status = payload?.optString("status") ?: "-"
+            val type = payload?.optString("type") ?: "-"
+            val sessionKey = obj.optString("sessionKey") ?: "-"
+            logger(LogTag.INFO, "CEA $type status=$status sessionKey=$sessionKey")
+            obj
+        } catch (e: Exception) {
+            logger(LogTag.ERR, "CEA JSON non valido: ${e.message}")
+            null
         }
     }
 
@@ -164,6 +310,7 @@ class ConnectionSession(
     }
 
     fun close() {
+        closed = true
         try {
             socket.close()
         } catch (_: IOException) {
@@ -187,8 +334,10 @@ class ConnectionSession(
         while (offset < n) {
             val read = input.read(buffer, offset, n - offset)
             if (read < 0) return null
-            if (read > 0) logger(LogTag.RX, "raw ($read B): " +
-                buffer.copyOfRange(offset, offset + read).toHexString())
+            if (read > 0) logger(
+                LogTag.RX,
+                "raw ($read B): " + buffer.copyOfRange(offset, offset + read).toHexString()
+            )
             offset += read
         }
         return buffer
