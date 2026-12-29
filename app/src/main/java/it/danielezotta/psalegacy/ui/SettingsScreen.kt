@@ -53,15 +53,15 @@ fun SettingsScreen(viewModel: MainViewModel) {
         VehicleSection(viewModel)
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionTitle("Theme")
-            Caption("Three themes. Applied immediately to every tab.")
+            SectionTitle("Tema")
+            Caption("Tre temi. Applicati subito a ogni scheda.")
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             AppTheme.entries.forEach { t ->
                 ThemeChip(t, selected = t == theme) {
                     viewModel.setTheme(t)
-                    viewModel.showToast("${t.label} theme")
+                    viewModel.showToast("Tema ${t.label}")
                 }
             }
         }
@@ -69,13 +69,13 @@ fun SettingsScreen(viewModel: MainViewModel) {
         AutoStartSection(viewModel)
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionTitle("About")
+            SectionTitle("Informazioni")
             ListCard {
                 InfoRow("PSA Legacy", "SMARTAPPS V1 · offline · MIT")
                 ListDivider()
-                InfoRow("Protocol", "AES-128-ECB · keys derived from the VIN")
+                InfoRow("Protocollo", "AES-128-ECB · chiavi derivate dal VIN")
                 ListDivider()
-                InfoRow("Network", "No INTERNET permission")
+                InfoRow("Rete", "Nessun permesso INTERNET")
             }
         }
     }
@@ -83,16 +83,16 @@ fun SettingsScreen(viewModel: MainViewModel) {
 
 private val AutoStart.label
     get() = when (this) {
-        AutoStart.OFF -> "Off"
-        AutoStart.CAR_CONNECTED -> "When the car connects"
-        AutoStart.ALWAYS -> "Always"
+        AutoStart.OFF -> "Disattivato"
+        AutoStart.CAR_CONNECTED -> "Quando l'auto si collega"
+        AutoStart.ALWAYS -> "Sempre"
     }
 
 private val AutoStart.caption
     get() = when (this) {
-        AutoStart.OFF -> "Start listening from the Connect tab"
-        AutoStart.CAR_CONNECTED -> "Listen while the car's Bluetooth is connected"
-        AutoStart.ALWAYS -> "Listen from boot. Never misses the car"
+        AutoStart.OFF -> "Avvia l'ascolto dalla scheda Connessione"
+        AutoStart.CAR_CONNECTED -> "Ascolta mentre il Bluetooth dell'auto è collegato"
+        AutoStart.ALWAYS -> "Ascolta dall'avvio. Non perde mai l'auto"
     }
 
 @Composable
@@ -109,15 +109,15 @@ private fun AutoStartSection(viewModel: MainViewModel) {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle("Auto-start")
-        Caption("Start listening without opening the app.")
+        SectionTitle("Avvio automatico")
+        Caption("Avvia l'ascolto senza aprire l'app.")
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AutoStart.entries.forEach { m ->
             ChoiceChip(m.label, m.caption, selected = m == mode, onClick = {
                 viewModel.setAutoStart(m)
-                viewModel.showToast("Auto-start: ${m.label.lowercase()}")
+                viewModel.showToast("Avvio automatico: ${m.label.lowercase()}")
             })
         }
     }
@@ -131,10 +131,10 @@ private fun AutoStartSection(viewModel: MainViewModel) {
             }
             ListRow(icon = PsaIcons.Car, onClick = { pickingCar = true }) {
                 Column(Modifier.weight(1f)) {
-                    Text(carName ?: carAddress.ifEmpty { "Any device" }, style = PsaType.body)
+                    Text(carName ?: carAddress.ifEmpty { "Qualsiasi dispositivo" }, style = PsaType.body)
                     Caption(
-                        if (carAddress.isEmpty()) "Learned on the first car connection. Tap to pick"
-                        else "$carAddress · tap to change",
+                        if (carAddress.isEmpty()) "Rilevato alla prima connessione. Tocca per scegliere"
+                        else "$carAddress · tocca per cambiare",
                         maxLines = 1
                     )
                 }
@@ -155,10 +155,10 @@ private fun AutoStartSection(viewModel: MainViewModel) {
             }
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Battery optimisation", style = PsaType.body)
+                Text("Ottimizzazione batteria", style = PsaType.body)
                 Caption(
-                    if (batteryExempt) "Disabled. Android won't block auto-start"
-                    else "Enabled. Android may block auto-start, tap to disable"
+                    if (batteryExempt) "Disattivata. Android non bloccherà l'avvio automatico"
+                    else "Attiva. Android può bloccare l'avvio automatico, tocca per disattivarla"
                 )
             }
         }
@@ -183,29 +183,29 @@ private fun VehicleSection(viewModel: MainViewModel) {
     val override by viewModel.vehicleModel.collectAsState()
     val vehicle by viewModel.vehicle.collectAsState()
     var picking by remember { mutableStateOf(false) }
-    val fromVin = VinDecoder.decode(vin).name?.let { "Detected from the VIN: $it" } ?: "Not recognised from the VIN"
+    val fromVin = VinDecoder.decode(vin).name?.let { "Rilevato dal VIN: $it" } ?: "Non riconosciuto dal VIN"
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle("Vehicle")
-        Caption("Sets the photo and name on the Car tab.")
+        SectionTitle("Veicolo")
+        Caption("Imposta foto e nome nella scheda Veicolo.")
     }
     ListCard {
         ListRow(icon = PsaIcons.Car, onClick = { picking = true }) {
             Column(Modifier.weight(1f)) {
-                Text(vehicle.name ?: "Unknown model", style = PsaType.body)
-                Caption(if (override == null) "$fromVin · tap to change" else "Set manually · tap to change", maxLines = 1)
+                Text(vehicle.name ?: "Modello sconosciuto", style = PsaType.body)
+                Caption(if (override == null) "$fromVin · tocca per cambiare" else "Impostato manualmente · tocca per cambiare", maxLines = 1)
             }
         }
     }
 
     if (picking) {
-        PsaSheet("Vehicle", { picking = false }) {
-            ChoiceChip("Automatic", fromVin, selected = override == null, onClick = {
+        PsaSheet("Veicolo", { picking = false }) {
+            ChoiceChip("Automatico", fromVin, selected = override == null, onClick = {
                 viewModel.setVehicleModel(null)
                 picking = false
             })
             VehicleModel.entries.forEach { m ->
-                ChoiceChip("Peugeot ${m.label}", "Use the ${m.label} photo", selected = m == override, onClick = {
+                ChoiceChip("Peugeot ${m.label}", "Usa la foto della ${m.label}", selected = m == override, onClick = {
                     viewModel.setVehicleModel(m)
                     picking = false
                 })
@@ -221,17 +221,17 @@ private fun CarPickerSheet(
     onPick: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    PsaSheet("Car", onDismiss) {
-        Caption("Paired devices. Auto-start follows this one's Bluetooth link.")
+    PsaSheet("Auto", onDismiss) {
+        Caption("Dispositivi associati. L'avvio automatico segue il collegamento Bluetooth di questo dispositivo.")
         if (devices.isEmpty()) {
-            Caption("No paired devices, or Bluetooth permission missing.")
+            Caption("Nessun dispositivo associato o permesso Bluetooth mancante.")
         }
         devices.forEach { d ->
             ChoiceChip(d.name, d.address, selected = d.address == selected, onClick = { onPick(d.address) })
         }
         ChoiceChip(
-            "Any device",
-            "Learn the car on its next connection",
+            "Qualsiasi dispositivo",
+            "Rileva l'auto alla prossima connessione",
             selected = selected.isEmpty(),
             onClick = { onPick("") }
         )
