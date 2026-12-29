@@ -1,3 +1,5 @@
+Fork di PSALegacy con interfaccia e log in italiano, adattamenti al ciclo di vita del servizio Bluetooth e integrazione sperimentale del probe/discovery CEA 1.1.2 (verificato su Peugeot 2008 II tramite UUID 9c551414-03eb-11e7-93ae-92361f002671). Il recupero effettivo di telemetria e viaggi è ancora in fase di verifica.
+
 # PSA Legacy
 
 A standalone Android app that talks directly to a PSA vehicle's head unit over
