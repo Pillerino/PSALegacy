@@ -35,7 +35,7 @@ class BtServerManager(
             acceptThreads.add(thread)
             thread.start()
         }
-        logger(LogTag.INFO, "Listening on ${uuids.size} UUID(s): ${uuids.joinToString()}")
+        logger(LogTag.INFO, "In ascolto su ${uuids.size} UUID: ${uuids.joinToString()}")
     }
 
     fun stop() {
@@ -53,18 +53,18 @@ class BtServerManager(
                     try {
                         adapter.listenUsingRfcommWithServiceRecord("PsaLegacy", uuid)
                     } catch (e: Exception) {
-                        logger(LogTag.ERR, "Failed to listen on $uuid: ${e.message}")
+                        logger(LogTag.ERR, "Apertura ascolto fallita su $uuid: ${e.message}")
                         null
                     }
                 },
                 accept = { server -> server.accept() },
                 close = { server -> try { server.close() } catch (_: IOException) {} },
                 onAccepted = { socket ->
-                    logger(LogTag.INFO, "Incoming connection on $uuid")
+                    logger(LogTag.INFO, "Connessione in ingresso su $uuid")
                     onSocket(socket)
                 },
                 isRunning = { this@BtServerManager.isRunning },
-                onError = { message -> logger(LogTag.ERR, "Accept error on $uuid: $message") },
+                onError = { message -> logger(LogTag.ERR, "Errore accettazione su $uuid: $message") },
                 retryDelayMs = RETRY_DELAY_MS,
             )
             loop = l
