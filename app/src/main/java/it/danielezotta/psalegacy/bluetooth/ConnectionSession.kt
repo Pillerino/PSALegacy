@@ -54,7 +54,7 @@ class ConnectionSession(
             // grace period elapses so the app returns to listening.
             val watchdog = PreAuthWatchdog(PRE_AUTH_GRACE_MS) {
                 if (!closed && !hadActivity.get()) {
-                    logger(LogTag.ERR, "No valid protocol data within ${PRE_AUTH_GRACE_MS} ms; closing connection")
+                    logger(LogTag.ERR, "Nessun dato di protocollo valido entro ${PRE_AUTH_GRACE_MS} ms; chiusura connessione")
                     close()
                 }
             }
@@ -68,7 +68,7 @@ class ConnectionSession(
                 val clearBytes = try {
                     frameCodec.decode(frame)
                 } catch (e: ProtocolException) {
-                    logger(LogTag.ERR, "Bad frame ignored: ${e.message}")
+                    logger(LogTag.ERR, "Frame non valido ignorato: ${e.message}")
                     continue
                 }
                 hadActivity.set(true)
@@ -92,7 +92,7 @@ class ConnectionSession(
                 } catch (e: ProtocolException) {
                     logger(
                         LogTag.ERR,
-                        "Bad message ignored: ${e.message} " +
+                        "Messaggio non valido ignorato: ${e.message} " +
                             "(id=${ProtocolConstants.messageName(headerId)} raw=$headerId seq=$headerSeq)"
                     )
                     continue
@@ -104,7 +104,7 @@ class ConnectionSession(
                 }
             }
         } catch (e: IOException) {
-            logger(LogTag.INFO, "Connection ended: ${e.message}")
+            logger(LogTag.INFO, "Connessione terminata: ${e.message}")
         } finally {
             closed = true
             try {
@@ -135,7 +135,7 @@ class ConnectionSession(
 
     fun send(clear: ClearMessage) {
         val out = output ?: run {
-            logger(LogTag.ERR, "Send dropped (no output stream): ${ProtocolConstants.messageName(clear.messageId)}")
+            logger(LogTag.ERR, "Invio scartato (nessun stream di uscita): ${ProtocolConstants.messageName(clear.messageId)}")
             return
         }
         synchronized(writeLock) {
@@ -149,14 +149,14 @@ class ConnectionSession(
                 out.write(wire)
                 out.flush()
             } catch (e: IOException) {
-                logger(LogTag.ERR, "Send failed: ${e.message}")
+                logger(LogTag.ERR, "Invio fallito: ${e.message}")
             }
         }
     }
 
     fun sendActivation(): Boolean {
         val msg = machine.buildActivation() ?: run {
-            logger(LogTag.ERR, "Activation not sent: session not authenticated")
+            logger(LogTag.ERR, "Attivazione non inviata: sessione non autenticata")
             return false
         }
         send(msg)
@@ -174,7 +174,7 @@ class ConnectionSession(
         val header = readFully(input, 4) ?: return null
         val length = ((header[2].toInt() and 0xFF) shl 8) or (header[3].toInt() and 0xFF)
         if (length > MAX_FRAME_LENGTH) {
-            logger(LogTag.ERR, "Protocol error: frame length $length exceeds max, closing connection")
+            logger(LogTag.ERR, "Errore protocollo: lunghezza frame $length superiore al massimo, chiusura connessione")
             return null
         }
         val body = readFully(input, length + 1) ?: return null
