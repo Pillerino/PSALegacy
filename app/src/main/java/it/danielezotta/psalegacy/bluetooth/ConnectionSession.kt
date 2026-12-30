@@ -1,6 +1,7 @@
 package it.danielezotta.psalegacy.bluetooth
 
 import android.bluetooth.BluetoothSocket
+import android.content.Context
 import it.danielezotta.psalegacy.AppState.LogTag
 import it.danielezotta.psalegacy.protocol.ClearMessage
 import it.danielezotta.psalegacy.protocol.FrameCodec
@@ -13,6 +14,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.time.Instant
@@ -30,6 +32,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 class ConnectionSession(
     private val socket: BluetoothSocket,
     private val machine: SessionMachine,
+    // File di testo privato dell'app, MAI nel repo: una riga con il JSON del
+    // token CEA copiato dal campo "token" dentro il SET CEA.Permission.List
+    // osservato in un log di MyPeugeot (base64, non il JWT). Senza questo file
+    // la sessione resta "anonima": SupportedVersions e UIN rispondono comunque,
+    // VIN e SmartApps restano 403. Il token Peugeot scade dopo pochi giorni.
+    private val ceaTokenFile: File? = null,
     private val logger: (LogTag, String) -> Unit = { _, _ -> }
 ) {
     private companion object {
@@ -39,6 +47,7 @@ class ConnectionSession(
         const val CEA_SRC_ID = "cea://com.psa.mym.mypeugeot@020000000000:0"
         const val CEA_READ_TIMEOUT_MS = 2500
         const val CEA_PROBE_TIMEOUT_MS = 8000
+        const val CEA_KEEPALIVE_MS = 7000L
     }
 
     @Volatile
@@ -155,11 +164,10 @@ class ConnectionSession(
         var activeDstId = firstObj.optString("srcid").takeIf { it.isNotBlank() } ?: defaultDstId
         val activeSessionKey = firstObj.optString("sessionKey").takeIf { it.isNotBlank() } ?: zeroSessionKey
 
-        // Solo letture (GET) con chiavi osservate nel traffico di MyPeugeot
+        // Solo letture (GET) con chiavi osservate nel traffico di MyPeugeot: valide anche
+        // senza sessione autenticata (chiave tutta a zero)
         val discoveryBatches = listOf(
-            listOf("CEA.VehicleData.Configuration.UIN"),
-            listOf("CEA.Configuration.VIN"),
-            listOf("CEA.SmartApps.TripCount")
+            listOf("CEA.VehicleData.Configuration.UIN")
         )
 
         for ((index, keys) in discoveryBatches.withIndex()) {
@@ -176,22 +184,86 @@ class ConnectionSession(
             replyObj?.optString("srcid")?.takeIf { it.isNotBlank() }?.let { activeDstId = it }
         }
 
-        // Mantiene l'ascolto passivo per eventuali notifiche/eventi CEA finché il socket resta aperto
+        // Apre una sessione autenticata, come fa MyPeugeot, solo se è stato fornito un
+        // token CEA valido. Senza token l'app resta nella modalità "sola lettura pubblica"
+        // di sopra (SupportedVersions/UIN) e VIN/SmartApps restano 403.
+        val token = ceaTokenFile?.takeIf { it.canRead() }?.readText()?.trim()?.takeIf { it.isNotEmpty() }
+        if (token != null) {
+            val openJson = buildCeaSetQuery(
+                dstId = activeDstId,
+                sessionKey = activeSessionKey,
+                key = "CEA.Permission.List",
+                value = JSONObject().put("token", token)
+            )
+            writeCeaFrame(out, openJson, "CEA session.open")
+            val openReplyBytes = readNextCeaFrameWithGrace(input, CEA_READ_TIMEOUT_MS)
+            val openReplyObj = openReplyBytes?.let { parseCeaReply(it) }
+            val openedKey = openReplyObj?.optString("sessionKey")?.takeIf { it.isNotBlank() }
+            openReplyObj?.optString("srcid")?.takeIf { it.isNotBlank() }?.let { activeDstId = it }
+
+            if (openedKey != null && openReplyObj?.optJSONObject("payload")?.optString("status") == "200") {
+                activeSessionKey = openedKey
+                logger(LogTag.INFO, "CEA sessione aperta: $activeSessionKey")
+
+                // Letture dati reali dell'auto: nessuna di queste cancella o modifica nulla.
+                // Deliberatamente OMESSA: CEA.SmartApps.ClearTrip (vista nel traffico di
+                // MyPeugeot) cancella i viaggi registrati dall'auto — non va replicata qui.
+                val authedReads = listOf(
+                    listOf("CEA.Configuration.VIN"),
+                    listOf("CEA.Configuration.Privacy"),
+                    listOf("CEA.SmartApps.TripCount")
+                )
+                for ((index, keys) in authedReads.withIndex()) {
+                    if (closed) break
+                    val reqJson = buildCeaGetQuery(activeDstId, activeSessionKey, keys)
+                    writeCeaFrame(out, reqJson, "CEA authed #${index + 1}")
+                    val replyBytes = readNextCeaFrameWithGrace(input, CEA_READ_TIMEOUT_MS) ?: break
+                    parseCeaReply(replyBytes)
+                }
+            } else {
+                logger(LogTag.ERR, "CEA session.open fallita (token scaduto o non valido?)")
+            }
+        } else {
+            logger(LogTag.INFO, "Nessun token CEA fornito: solo letture pubbliche")
+        }
+
+        // Mantiene l'ascolto passivo per eventuali notifiche/eventi CEA, inviando un
+        // keepalive periodico (come fa MyPeugeot ogni ~7s) finché il socket resta aperto
+        var lastKeepalive = System.currentTimeMillis()
         while (!closed) {
-            val frame = readCeaFrame(input) ?: break
-            parseCeaReply(frame)
+            val frame = readNextCeaFrameWithGrace(input, CEA_READ_TIMEOUT_MS)
+            if (frame != null) {
+                parseCeaReply(frame)
+            }
+            val now = System.currentTimeMillis()
+            if (now - lastKeepalive >= CEA_KEEPALIVE_MS) {
+                lastKeepalive = now
+                val keepaliveJson = buildCeaGetQuery(
+                    activeDstId, activeSessionKey, listOf("CEA.Protocol.SupportedVersions")
+                )
+                writeCeaFrame(out, keepaliveJson, "CEA keepalive")
+            }
         }
         return true
     }
 
     private fun buildCeaGetQuery(dstId: String, sessionKey: String, keys: List<String>): String {
-        val now = Instant.now().truncatedTo(ChronoUnit.MILLIS)
         val queryArray = JSONArray()
         for (key in keys) {
             queryArray.put(JSONObject().put(key, ""))
         }
+        return buildCeaFrameJson(dstId, sessionKey, "GET", queryArray)
+    }
+
+    private fun buildCeaSetQuery(dstId: String, sessionKey: String, key: String, value: Any): String {
+        val queryArray = JSONArray().put(JSONObject().put(key, value))
+        return buildCeaFrameJson(dstId, sessionKey, "SET", queryArray)
+    }
+
+    private fun buildCeaFrameJson(dstId: String, sessionKey: String, type: String, queryArray: JSONArray): String {
+        val now = Instant.now().truncatedTo(ChronoUnit.MILLIS)
         val payload = JSONObject()
-            .put("type", "GET")
+            .put("type", type)
             .put("query", queryArray)
 
         return JSONObject()
