@@ -10,6 +10,7 @@ import android.bluetooth.BluetoothSocket
 import android.content.Context
 import android.content.Intent
 import android.os.IBinder
+import java.io.File
 import androidx.core.app.NotificationCompat
 import it.danielezotta.psalegacy.AppState
 import it.danielezotta.psalegacy.MainActivity
@@ -203,7 +204,10 @@ class ConnectorService : Service() {
         activeAddress = try { socket.remoteDevice?.address } catch (_: SecurityException) { null }
         val machine = SessionMachine(activeVin, events)
         machine.start()
-        val session = ConnectionSession(socket, machine) { tag, msg -> AppState.appendLog(tag, msg) }
+        // File privato dell'app (non nel repo, non accessibile ad altre app):
+        // filesDir/cea_token.txt, una riga col JSON base64 del token CEA.
+        val ceaTokenFile = File(filesDir, "cea_token.txt")
+        val session = ConnectionSession(socket, machine, ceaTokenFile) { tag, msg -> AppState.appendLog(tag, msg) }
         activeSession = session
         Thread { session.run() }.also { it.start() }
     }
