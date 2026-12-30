@@ -47,15 +47,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -68,6 +67,7 @@ import it.danielezotta.psalegacy.ui.TripsScreen
 import it.danielezotta.psalegacy.ui.components.Motion
 import it.danielezotta.psalegacy.ui.components.PsaIcons
 import it.danielezotta.psalegacy.ui.components.PsaToast
+import it.danielezotta.psalegacy.ui.theme.MontserratExtraBold
 import it.danielezotta.psalegacy.ui.theme.PeugeotNavy
 import it.danielezotta.psalegacy.ui.theme.PsaLegacyTheme
 import it.danielezotta.psalegacy.ui.theme.PsaTheme
@@ -204,11 +204,14 @@ private fun AppBar(title: String) {
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(title, style = PsaType.appbarTitle, color = c.text, maxLines = 1, modifier = Modifier.weight(1f))
-            Image(
-                painter = painterResource(R.drawable.peugeot_wordmark),
-                contentDescription = "Peugeot",
-                colorFilter = ColorFilter.tint(if (c.isLight) PeugeotNavy else Color.White),
-                modifier = Modifier.height(13.dp)
+            // Scritta testuale in Montserrat ExtraBold (licenza SIL OFL), non il
+            // marchio registrato Peugeot: vedi ui/theme/Type.kt
+            Text(
+                "PEUGEOT",
+                fontFamily = MontserratExtraBold,
+                fontSize = 13.sp,
+                letterSpacing = 2.sp,
+                color = if (c.isLight) PeugeotNavy else Color.White
             )
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))

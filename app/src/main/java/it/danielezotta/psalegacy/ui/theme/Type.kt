@@ -20,6 +20,11 @@ private fun variable(resId: Int, weight: FontWeight) = Font(
     variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight))
 )
 
+// Non è il carattere proprietario "Peugeot New": Montserrat ExtraBold (SIL OFL,
+// Google Fonts) usato solo per la scritta testuale "PEUGEOT" nella barra in alto,
+// al posto del vecchio logo vettoriale (marchio registrato, rimosso dal repo).
+val MontserratExtraBold = FontFamily(Font(R.font.montserrat_extrabold, FontWeight.ExtraBold))
+
 val SoraFamily = FontFamily(
     variable(R.font.sora_variable, FontWeight.SemiBold),
     variable(R.font.sora_variable, FontWeight.Bold)
