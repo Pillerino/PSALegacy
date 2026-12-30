@@ -162,7 +162,7 @@ class ConnectionSession(
         val firstObj = parseCeaReply(firstReply) ?: return false
 
         var activeDstId = firstObj.optString("srcid").takeIf { it.isNotBlank() } ?: defaultDstId
-        val activeSessionKey = firstObj.optString("sessionKey").takeIf { it.isNotBlank() } ?: zeroSessionKey
+        var activeSessionKey = firstObj.optString("sessionKey").takeIf { it.isNotBlank() } ?: zeroSessionKey
 
         // Solo letture (GET) con chiavi osservate nel traffico di MyPeugeot: valide anche
         // senza sessione autenticata (chiave tutta a zero)
